@@ -114,6 +114,62 @@ hashes above). If it recurs warm, try
 - Profile a native-AA frame with RenderDoc/PIX to split the 47 ms:
   RT passes vs GI vs water vs post.
 
+## Mystery 1 update: instrumented fork build (2026-12-08)
+
+Fork binary built from this branch (`cargo build --release -p larp`, ~2.6 min)
+with temporary `PETTY-DIAG` printlns in `ask_upscaler`, `taken` (first
+cache) and `resetting` (`crates/larp-gpu/src/dlss.rs`). Swapped into the
+installed package (upstream binary backed up) with settings
+`upscaler = off`, `upscaler_mode = default` (the run-7 config):
+
+```
+PETTY-DIAG ask_upscaler(0 as 0) -> asked=0
+PETTY-DIAG taken-first-cached upscaler=the title's own scale=0.5
+```
+
+So load + first pick are correct; the flip to FSR Performance seen in
+runs 5–7 must happen later (a second `ask_upscaler` call, or a frame-reset
+swap). Diags stay in until the flipping call is caught with a stack hint.
+
+Live repro (2026-12-08, fork binary, `upscaler = off`, mode `default`):
+panel at world entry again showed `FSR 4 / performance 2.00x /
+960x544 > 1920x1080` while the flushed diag log contained only the two
+load-time lines above — stdout is block-buffered through the launcher's
+redirect, so the flipping call's line stays in-process until exit/buffer
+full. Harvest = quit and read the flushed `play.log`.
+
+Root cause (found by reading `create_context` + dispatch): no second
+`ask_upscaler` call ever happens. The chain is — settings load stores
+OWN (`ask_upscaler(0)`, correct) but `asked_for()` combines it with
+`ASKED_SCALE`, whose default from an unset `upscaler_mode` is
+`unwrap_or(0.5)` (`crates/larp-hle/src/settings.rs:310`). The layer's
+hooked title `render_size()` then sizes the title's render at 0.5x, the
+title requests an FSR context with `max_render` 960x544, and
+`create_context`'s OWN arm (`crates/larp-gpu/src/dlss.rs:959`) substitutes
+the first ready PC upscaler (FSR here) for the title's FidelityFX path —
+by design for mode 6, but at the wrong scale. Panel reports the
+substituted dispatch (FSR Performance), hiding that `taken` was OWN.
+
+Fork fix v1 (`dlss.rs::asked_for`): when the asked upscaler is OWN,
+force scale bits to 1.0. Verified live: diag now prints
+`taken-first-cached upscaler=the title's own scale=1`. Awaiting in-world
+panel confirmation (expect no 0.5 shrink; FSR context at full 1920).
+Diag lines moved to stderr (`eprintln!`) so they survive in
+`play.log.err` live; remove them once the fix is accepted upstream-style.
+
+Verified live (2026-12-08, fork binary): diag
+`taken-first-cached upscaler=the title's own scale=1`; FSR context
+`max_render=1920x1072`; panel `native 1.00x / 1920x1072 > 1920x1080`
+with picture presenting correctly (~19 fps in the opening cutscene,
+GPU-bound as in run 10). Note the panel still labels the substituted
+dispatch "FSR 4" — pixels are full-res; the label comes from the
+dispatch kind in `create_context`'s OWN arm, not from `taken`.
+Route so far on the fixed build (settings `upscaler = off`): gameplay
+avg ~20.9 fps, boat steady segment ~22 fps / 45 ms at ~3.4k draws
+(run 10 boat: 19.5 / 51.5) — honest native baseline with LOD/quality
+cuts and textures restored. Diag prints still in the installed binary;
+strip before merging the fix.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),

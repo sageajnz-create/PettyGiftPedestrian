@@ -131,7 +131,19 @@ fn asked_upscaler() -> u32 {
 }
 
 fn asked_for() -> u64 {
-    u64::from(ASKED_SCALE.load(Relaxed)) | u64::from(asked_upscaler()) << UPSCALER_SHIFT
+    // PETTY FIX (Petty Gift Pedestrian fork): with the title's own upscaler
+    // asked for, the asked scale must not resize the title's render: the
+    // scale's default (0.5, from an unset upscaler_mode) used to shrink it
+    // to performance size even for OWN, and `create_context` then answered
+    // the title's FidelityFX path with FSR at that size. OWN renders at
+    // the output size; the substituted FSR context (see `create_context`)
+    // then only antialiases, as FSR native AA does.
+    let scale = if asked_upscaler() == OWN {
+        1.0f32.to_bits()
+    } else {
+        ASKED_SCALE.load(Relaxed)
+    };
+    u64::from(scale) | u64::from(asked_upscaler()) << UPSCALER_SHIFT
 }
 
 /// Asks for an upscaler: [`OWN`], [`DLSS`] or [`FSR`]; `None` (or any other
