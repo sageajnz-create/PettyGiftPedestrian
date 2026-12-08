@@ -170,6 +170,38 @@ avg ~20.9 fps, boat steady segment ~22 fps / 45 ms at ~3.4k draws
 cuts and textures restored. Diag prints still in the installed binary;
 strip before merging the fix.
 
+## Run 16: LARP_CARD_TIMES names the wedge; base rebased onto 4.6 (2026-12-08)
+
+- The fork is now based on upstream **4.6** (`upstream/main`, 98 commits):
+  branch `petty/native-1080p`, the 4.5.1 state kept on
+  `petty/native-1080p-4.5.1`. Our `asked_for` fix rebased cleanly (`dlss.rs`
+  is unchanged upstream).
+- `LARP_CARD_TIMES=1` works in a **plain release build** (`cardzones.rs`;
+  report follows the 5 s frame line, flush at exit). The periodic wedge of
+  runs 14/15 is **compute, not draws**:
+  - `CS_GenerateShadowMasks_HairOnly` `0a5ecfee6b79e13b`: 150-281 ms/frame
+  - `GatherRaymarchedLocalLightsClassified16` `6697dff15287e544`: up to 223 ms
+  - `GatherRaymarchedLocalLightsClassified0` `9c15f00bc28065f6`: up to 102 ms
+  - every draw in those frames is under 2.2 ms; CPU blocked, GPU 100%.
+  The three run in bursts (~1.5-2 min apart) matching the wedge cycles. The
+  player confirms the hard dips are the objective-pickup animation (a
+  character close-up).
+- `39f0e9aeb156a61c` (no name in any list) runs **every frame**: 10-20 ms at
+  the title screen, 15-43 ms in world on 4.5.1; on 4.6 avg 2.3 ms, max
+  4.1 ms. A large part of the fixed GPU cost.
+- First 4.6 session (40 min, same save): the three wedge shaders max
+  2.2 / 6.8 / 2.7 ms. No pickup happened in that window, so scene
+  difference is not excluded; the constant pass's 10x drop looks real.
+  The worst 4.6 stalls were CPU submission gaps on load (GPU idle for up
+  to 3.7 s in one frame), not GPU compute.
+- Steady 4.6 boat driving: 14-17 fps at 3.9-5.5k draws. The ~65 ms frame
+  is a long tail (1,264 pipeline/program kinds; biggest item 2.9 ms), not
+  one pass.
+- The title's shaders are **native GFX10 programs**: the `DXIL` part says
+  `NOBC` (no LLVM bitcode, no HLSL names). The names above are from the
+  fork's own lists (`larp-gpu/src/indirect.rs`,
+  `larp-shader/src/emit/by_hash/`).
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
