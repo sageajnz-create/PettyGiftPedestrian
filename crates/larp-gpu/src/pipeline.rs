@@ -504,6 +504,60 @@ fn stores_images(program: &larp_shader::NativeProgram) -> bool {
     })
 }
 
+/// Whether `code[idx]` is a compiler far jump — `s_getpc_b64 s[n:n+1]`,
+/// `s_add_u32|s_sub_u32 sn, sn, literal` (the carry into `s(n+1)` rides
+/// along), `s_setpc_b64 s[n:n+1]` — resolving to a target inside this
+/// program, as opposed to a genuine indirect jump such as a handover to
+/// the next merged stage. Mirrors `gfx10::far_jump` in larp-shader, which
+/// the translator's control flow uses; duplicated here so this
+/// classification needs no new larp-shader API (a larp-shader source
+/// change would also stale the translation manifest and re-key the shader
+/// cache). `decode` has already resolved such jumps or failed, so a
+/// matched pattern whose target falls outside the code cannot occur here.
+fn far_jump_at(code: &[larp_shader::gfx10::Instruction], idx: usize) -> bool {
+    use larp_shader::gfx10::Encoding;
+    let Some(setpc) = code.get(idx) else {
+        return false;
+    };
+    if setpc.encoding != Encoding::Sop1 || setpc.name() != Some("s_setpc_b64") {
+        return false;
+    }
+    let len = code.last().map_or(0, |l| l.offset + 4 * l.words.len());
+    let n = setpc.words[0] & 0xFF;
+    let mut delta: Option<i64> = None;
+    let mut at = setpc.offset;
+    for _ in 0..4 {
+        let Some(prev) = code.iter().rev().find(|i| i.offset < at) else {
+            break;
+        };
+        if prev.offset + 4 * prev.words.len() != at {
+            break;
+        }
+        let w = prev.words[0];
+        let (sdst, ssrc0, ssrc1) = ((w >> 16) & 0x7F, w & 0xFF, (w >> 8) & 0xFF);
+        match (prev.encoding, prev.name()) {
+            (Encoding::Sop2, Some(op @ ("s_add_u32" | "s_sub_u32")))
+                if sdst == n && ssrc0 == n && ssrc1 == 0xFF && delta.is_none() =>
+            {
+                if prev.words.len() < 2 {
+                    break;
+                }
+                let literal = i64::from(prev.words[1] as i32);
+                delta = Some(if op == "s_add_u32" { literal } else { -literal });
+            }
+            (Encoding::Sop1, Some("s_getpc_b64")) if sdst == n => {
+                // s_getpc_b64 yields the address of the instruction after it.
+                return delta.map_or(false, |d| {
+                    usize::try_from(prev.offset as i64 + 4 + d).map_or(false, |t| t < len)
+                });
+            }
+            _ => {}
+        }
+        at = prev.offset;
+    }
+    false
+}
+
 /// Whether a console program can store through a raw address (title
 /// memory by address, `memory.rs`): a flat, global or scalar-memory store
 /// or atomic, or code that is not all known. A program that reads by
@@ -514,13 +568,20 @@ fn stores_by_address(program: &larp_shader::NativeProgram) -> bool {
     let Ok(code) = decode(&program.code) else {
         return true;
     };
-    code.iter().any(|i| {
+    code.iter().enumerate().any(|(idx, i)| {
         let name = i.name();
         match i.encoding {
             Encoding::Smem | Encoding::Flat | Encoding::Global => {
                 name.is_none_or(|n| (n.contains("store") || n.contains("atomic")) && !n.contains("scratch"))
             }
-            Encoding::Sop1 => name.is_none_or(|n| matches!(n, "s_setpc_b64" | "s_swappc_b64")),
+            // A compiler far jump (`s_getpc_b64` + delta + `s_setpc_b64`, one
+            // per far block in large programs) is a known jump within this
+            // program — the blocks it reaches are scanned above like any
+            // other — not a by-address handover. A genuine indirect
+            // `s_setpc_b64` and every `s_swappc_b64` still count.
+            Encoding::Sop1 => name.is_none_or(|n| {
+                matches!(n, "s_swappc_b64") || (n == "s_setpc_b64" && !far_jump_at(&code, idx))
+            }),
             _ => false,
         }
     })
@@ -1108,5 +1169,41 @@ mod stream_tests {
         // Checked arithmetic still rejects wrapped offsets and ends.
         assert_eq!(subobject_end(usize::MAX, 8, 4, usize::MAX), None);
         assert_eq!(subobject_end(usize::MAX - 3, 8, 4, usize::MAX), None);
+    }
+
+    #[test]
+    fn far_jump_at_recognizes_the_far_form_only() {
+        use super::far_jump_at;
+        use larp_shader::gfx10::{Encoding, Instruction};
+        fn inst(offset: usize, encoding: Encoding, opcode: u16, words: Vec<u32>) -> Instruction {
+            Instruction {
+                offset,
+                encoding,
+                opcode,
+                words,
+            }
+        }
+        // s_getpc_b64 s4; s_add_u32 s4, s4, 0x40 (two dwords with its
+        // literal); s_setpc_b64 s4; padding so the target (0x44) is inside.
+        let mut code = vec![
+            inst(0, Encoding::Sop1, 0x01f, vec![4 << 16]),
+            inst(4, Encoding::Sop2, 0x000, vec![(4 << 16) | (0xff << 8) | 4, 0x40]),
+            inst(12, Encoding::Sop1, 0x020, vec![4]),
+        ];
+        for k in 0..14 {
+            code.push(inst(16 + 4 * k, Encoding::Sop1, 0, vec![0]));
+        }
+        assert!(far_jump_at(&code, 2));
+        assert!(!far_jump_at(&code, 0));
+        assert!(!far_jump_at(&code, 99));
+
+        // A bare indirect jump, and getpc+setpc with no delta: not far jumps.
+        let code = vec![inst(0, Encoding::Sop1, 0x020, vec![4])];
+        assert!(!far_jump_at(&code, 0));
+        let code = vec![
+            inst(0, Encoding::Sop1, 0x01f, vec![4 << 16]),
+            inst(4, Encoding::Sop1, 0x020, vec![4]),
+        ];
+        assert!(!far_jump_at(&code, 1));
     }
 }

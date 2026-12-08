@@ -209,6 +209,94 @@ strip before merging the fix.
   fork's own lists (`larp-gpu/src/indirect.rs`,
   `larp-shader/src/emit/by_hash/`).
 
+## Offline RGA `gfx1032` & DXIL CFG attribution (2026-12-08 night)
+
+Parsed all `LARP_CARD_TIMES=1` windows in `CNF-Larp-AMD\logs\play.log` (4.6 baseline) and profiled every hot compute shader offline using AMD RGA `2.15` (`gfx1032`), `dx12_pso_probe.exe`, `dxc.exe -dumpbin`, and `larp translate --validate`:
+
+### 1. Exact GPU time share (`LARP_CARD_TIMES=1`, 4.6)
+
+- **Steady (`31` windows `36..90 ms`, avg `68.58 ms`):** **`39f0e9aeb156a61c` (`CS_ScreenProbes_ActivateRays_d60186e6`) = `23.48 ms` avg (`24.02 ms` in `36..82.6 ms`, 29/29, max `33.79 ms`)** — ~40–50% of the entire steady GPU frame. Every other pass is `< 2.0 ms`: `456f02b5` (`1.96 ms`), `59b1ba49` (`1.45 ms`), `8bbcbda6` (`1.07 ms`), `11f05e25` (`0.97 ms`), `776d835d` (`0.82 ms`).
+- **Wedges (`33` windows `67.8..311.9 ms`, avg `205.38 ms`):** `6697dff15287e544` (`GatherRaymarchedLocalLightsClassified16`) = **`121.98 ms` avg when seen (`max 209.17 ms`)**, `39f0e9` = `34.26 ms` (`max 55.16 ms`), `9c15f00bc28065f6` = `35.96 ms` when seen (`max 93.91 ms`), `7a071f906f98311b` = `65.28 ms` (`1/33`).
+
+### 2. RDNA2 register exhaustion & scratch spilling
+
+- All healthy steady compute shaders checked (`2dc364df`, `57724872`, `6f225b64`, `71883e40`, `776d835d`, `8bbcbda6`, `982f3ccc`) compile with **`SCRATCH_MEM = 0 B`**.
+- All 5 heavy compute shaders (`[numthreads(32, 1, 1)]`) saturate `106 SGPRs` + `256 VGPRs` and spill **688–5,616 B/thread** to scratch VRAM:
+  - **`39f0e9aeb156a61c` (`4,066` DXIL blocks, `154` CFG `live_in` at blk `9332`: `147` uniform vs `7` divergent, `16` simultaneous `annotateHandle`s, store-free middle `L1826..L23967`):**
+    - 4.6 baseline (`!host_is_amd()` in `lower.rs:9508`, `nonUniform=27`): `compile_ms = 76,594.98 ms`, **`5,616 B` scratch**, `256 VGPRs`, `104 SGPRs`, **`1,209,900 B` ISA** (`228,641` lines; `29,640` `scratch_load`, `1,975` `scratch_store`, `3,708` `v_cmpx_ne_i32`).
+    - `LARP_ALLOW_WIDEN_JOIN=1` (4.5.1 `split_join` widening restored): **`compile_ms = 45,352.72 ms` (-41%)**, **`3,744 B` scratch (-33%)**, **`590,196 B` ISA (-51.2%, `143,227` lines)**, `98 SGPRs` — confirming upstream commit `9c7e942` caused the `+8.7 ms` 4.6 steady regression vs 4.5.1. However widened `39f0e9` still emits **`26,471` `v_readfirstlane_b32` + `4,357` `scratch_load_dwordx4`** due to SGPR spills across basic-block boundaries.
+  - **`6697dff15287e544` (`16,037`-line DXIL, `0` buffer stores, `206` CFG `live_in` at `%4949`: `105` uniform incl. `11` handles, `101` divergent, `1,386` `fcmp oeq 0.0` from `legacy_mul`):** **`3,632 B` scratch**, `256 VGPRs`, `102 SGPRs`, **`143,420 B` ISA** (`23,853` lines vs `25,872 B` console ISA; `2,162` `scratch_load`, `893` `scratch_store`, `382` `v_swap_b32`).
+  - `7a071f906f98311b`: `3,616 B` scratch / `143,940 B` ISA. `9c15f00bc28065f6`: `3,056 B` scratch / `124,296 B` ISA. `87df99711607dd60`: `688 B` scratch / `51,172 B` ISA.
+
+### 3. Opt-in offline prototype results (uncommitted, `larp translate --validate` exit 0)
+
+| Variant | `6697dff1` (Scratch / SGPR / ISA) | `9c15f00b` (Scratch / ISA) | `87df9971` (Scratch / ISA) |
+|---|---|---|---|
+| Baseline (4.6) | `3,632 B / 102 / 143,420 B` | `3,056 B / 124,296 B` | `688 B / 51,172 B` |
+| `LARP_TEST_SINK=1..3` (`sink_and_remat`) | `3,616 B / 104 / 142,864 B` | `3,040 B / 124,236 B` | `736 B / 51,644 B` |
+| `LARP_TEST_PLAIN_MUL=1` (diag) | `3,632 B / 104 / 123,576 B` | `3,056 B / 105,116 B` | `672 B / 40,808 B` |
+| `LARP_TEST_SINK=11` (`lds_spill`, 16 KiB `spill_k`) | **`2,528 B / 101 / 113,112 B`** | **`1,888 B / 91,168 B`** | **`448 B / 50,444 B`** |
+| `lds11` + `PLAIN_MUL=1` (diag) | **`2,464 B / 89 / 92,828 B`** | **`1,856 B / 74,260 B`** | **`448 B / 40,804 B`** |
+| `LARP_TEST_SINK=12` (16 KiB `volatile`) | `2,528 B / 101 / 113,656 B` | `1,888 B / 91,500 B` | `448 B / 50,392 B` |
+| `LARP_TEST_SINK=13` (28 KiB `volatile`) | `2,384 B / 101 / 110,388 B` | `1,808 B / 91,816 B` | `416 B / 52,768 B` |
+| `LARP_TEST_SINK=14` (24 KiB `vol` + `wrlf`) | **`2,192 B / 101 / 106,404 B`** | **`1,600 B / 96,432 B`** | **`0 B / 56,212 B`** |
+
+Notes for next iteration:
+- Setting DXIL `volatile` on `spill_v*` (`bitcode.rs:1187-1215`) validates cleanly and stops `amdxc64` Load-Forwarding/GVN completely (`224` `ds_write*`, `692` `ds_read*` kept; `6697dff1` `live_in` fell `206→77`, `scratch_load_dword` fell `2,126→1,087`). **`87df9971` reached `0 B` scratch in `lds14`**.
+- However, `per-thread` `slot * 32 + tid` indexing tainted uniform reloads as divergent on `39f0e9` (`4,879` `v_cmpx_ne_i32` waterfalls, `5,200 B` scratch, `990,612 B` ISA, even while `v_readfirstlane_b32` dropped `26,471→854`). Switching uniform values to **constant-index 1-dword `spill_u[slot]`** (no `tid`, `shaders/replace/7c1419b5888b6d38.compute.hlsl` `march_k` style) + allowing `Phi`/body values in `blk 5872`/`4969` (`6697dff1`) is the direct path to `0 B` scratch without waterfalls.
+- `crates/larp-gpu/src/pipeline.rs:512-527` (`stores_by_address`) marks raw `s_setpc_b64` without resolving compiler far jumps (`gfx10::control` in `crates/larp-shader/src/gfx10/mod.rs:123-197`), falsely triggering host address copybacks (`draw.rs:3157`) on `39f0e9`.
+- `opt.rs` `stores_to_buffers` disables `FIXED` non-table load GVN globally even across `39f0e9`'s 22,140-line store-free middle (`L1826..L23967`).
+
+### 4. Hot-batch audit and filtered winners (2026-12-09)
+
+Baseline for comparison is the clean 5-set live session (`play.log` backed
+up as `Temp\opencode\play-5set-m18mixed.log`): steady reports
+(draws>=1500, ms<90, n=120) avg 55.8 ms / 4,274 draws; only 1 of 270 reports
+was a >=90 ms wedge, and in that frame `f22a76fcb967ee59` was 43.0 ms of
+117 ms. Top steady computes were `f22a76fc` (1.24 ms/all, seen 87/120,
+longest stretch 111.9 ms), `919bafe0` Gather_Classified_11 (0.72/all,
+avg_seen 2.11), `776d835d` (0.61/all), `6d7fe774` (0.61/all, stretch
+46.0 ms), `940c2635` (0.50/all), `5d31643f` Gather_Classified_27 (0.48/all,
+avg_seen 2.63). The replaced gathers are dramatically down (`6697dff1`
+avg_seen 1.85 ms over 28 reports, 9c15 0.79, 39f0 0.46/frame every frame).
+
+RGA audit (`gfx1032`, rs_max) of baseline (dump-test DXIL in
+`Temp\opencode\shader-dump-hot`) vs mode-17 (32 KiB) DXIL for 20 of the
+30-hash hot batch (full table in `matrix\audit\audit-results.txt`):
+
+- **Real wins (656-688 B -> 0 B):** `919bafe017d59512` (Gather_Classified_11),
+  `5d31643ffcd84085` (Gather_Classified_27), `915ed81ea580a276`
+  (Gather_Classified_3). Mode 18 (16 KiB) also reaches 0 B for all three
+  with slightly smaller ISA (64,328-64,972 B vs 66,680-67,028 B mode 17)
+  at higher VGPR (256 vs 217); mode-18 files validate
+  (`larp translate --validate` on the origs) and are installed live on top
+  of the 5-set (`usable=94 refused=0`; revert = delete the 3 files).
+- **Mode 17 regresses:** `0a5ecfee6b79e13b` (CS_GenerateShadowMasks_HairOnly)
+  0 B -> **2,240 B**, ISA 67,448 -> 94,292 B. Likely a contributor to the
+  hot-batch session's lower fps; never install.
+- **Already 0 B at baseline (mode 17 only bloats ISA +25-46%):**
+  `776d835d`, `57724872`, `940c2635`, `34fb51b8`, `bba90b2f`, `bc6ca78d`,
+  `8cb27ccf`, `f0c91b4d`, `5cf00dc3`, `3b9d6c2d` (0 B, ISA 226,160).
+  `26b8bbb2`, `3d002bca`, `f8425d3c` (ISA 364,120 B, uses 16 KiB LDS):
+  mode 17 is a byte-identical no-op. Excluded.
+- **Upstream-overlap hashes (audit by translate is meaningless):**
+  `f22a76fc`, `6d7fe774`, `36f04a4d` already have upstream entries in
+  `target\shader-replace\`; `larp translate` short-circuits to that DXIL
+  ("replaced by our own code") and never runs the sink pass. Their in-game
+  DXILs were measured directly with RGA using purpose-built root
+  signatures (probe variants in `Temp\opencode\dx12_pso_probe4-7.cpp`;
+  f22a needs an SRV table at t248 space1, 6d7fe needs SRV+UAV tables at
+  t248): **both compile with 0 B scratch** (f22a: ISA 34,208, SGPR 75,
+  VGPR 100; 6d7fe: ISA 78,508, SGPR 102, VGPR 121). Their live spikes
+  (f22a 43 ms in the one wedge frame, 112 ms longest stretch; 6d7fe
+  46 ms stretch) are intrinsic work/dispatch bursts, not spilling.
+  The spill path is closed for them; a per-dispatch dig
+  (`LARP_GPU_TIMING=1` diag build) is the remaining route if wanted.
+
+Lesson: before generating sink variants for any hash, check it is not in
+upstream `target\shader-replace\` (86 files) — otherwise `translate`
+emits the upstream DXIL unchanged and mode flags are silently ignored.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
