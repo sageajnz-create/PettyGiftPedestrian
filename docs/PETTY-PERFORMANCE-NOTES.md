@@ -191,9 +191,16 @@ strip before merging the fix.
   4.1 ms. A large part of the fixed GPU cost.
 - First 4.6 session (40 min, same save): the three wedge shaders max
   2.2 / 6.8 / 2.7 ms. No pickup happened in that window, so scene
-  difference is not excluded; the constant pass's 10x drop looks real.
+  difference is not excluded; the constant pass's low reading there was
+  later shown to be scene-dependent (it still reaches 45 ms).
   The worst 4.6 stalls were CPU submission gaps on load (GPU idle for up
   to 3.7 s in one frame), not GPU compute.
+- 4.6 does **not** fix the gather. A later 4.6 session in a real dip
+  (20:05-20:10) averaged 155 ms / 6.5 fps over 96 gameplay samples at
+  ~3,050 draws (worst 348 ms); a representative 210 ms frame had
+  `GatherRaymarchedLocalLightsClassified16` at **147.9 ms**, `39f0e9` at
+  21.7 ms, ray-tracing builds 4.3 ms and every draw under 2 ms, with
+  shared VRAM at 1.68 GB (not maxed).
 - Steady 4.6 boat driving: 14-17 fps at 3.9-5.5k draws. The ~65 ms frame
   is a long tail (1,264 pipeline/program kinds; biggest item 2.9 ms), not
   one pass.
