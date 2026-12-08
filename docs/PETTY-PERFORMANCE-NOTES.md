@@ -297,6 +297,32 @@ Lesson: before generating sink variants for any hash, check it is not in
 upstream `target\shader-replace\` (86 files) — otherwise `translate`
 emits the upstream DXIL unchanged and mode flags are silently ignored.
 
+### 5. Tracy + settles attribution; LATE_MOST 512 tested (2026-12-09)
+
+Tracy 0.14.1 capture (240 s gameplay, `--profile tracy --features
+tracy`; trace in scratch `tracy-capture-1.tracy`): submit thread blocks
+9.7 ms/frame in `wait: the line of flights`; relay thread fence-bound
+85% (productive); lander (`list::recycle`, 462 us/landing) at ~10%
+utilization — not the bottleneck; `dstorage: read` ~2.4 cores aggregate
+(streamer threads, off the submission path).
+
+Clean diag session (diag profile without the diagnostics feature; only
+the log cap lifted for `larp_gpu::host=debug`; the full diagnostics
+build runs at ~5 fps and is unusable for measurement): **all 1.77
+settles/frame are WHY_MOST** — the 256 host-lists-in-flight cap —
+**12.93 ms/frame** waiting (max 29.2). READ/STALE/VALUE/FENCE/RUN
+settles are all zero. Log: scratch `play-diag-clean.log`.
+
+`LARP_LATE_MOST` env override added (`host.rs`, default 256, clamp
+32..=4096). At 512 (`launch.ps1`): zero dropped draws (descriptor slots
+held), but no gain — steady 52.4 ms at 4,906 draws with gaps 11.99 ms
+and prep 7.05 ms, vs the 256 baselines at the same draw count
+49.3 ms / gaps 9.50 ms / prep 5.82 ms (`play-storesfix1.log`). The
+submitter's cap waits were overlapped with GPU work; the remaining
+gaps are frame-boundary/recording-bound. Env reverted to default 256;
+knob kept. GPU queue time at native 1080p is ~48 ms/frame, so the
+remaining distance to 33 ms is GPU saturation, not submission stalls.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
