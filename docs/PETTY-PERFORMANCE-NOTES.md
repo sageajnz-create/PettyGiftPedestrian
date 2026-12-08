@@ -323,6 +323,34 @@ gaps are frame-boundary/recording-bound. Env reverted to default 256;
 knob kept. GPU queue time at native 1080p is ~48 ms/frame, so the
 remaining distance to 33 ms is GPU saturation, not submission stalls.
 
+`LARP_DSTORAGE_FILE_READS=4` (throttling streamer reads, ~2.4 cores
+aggregate in the trace): no benefit on a light route (per-draw cost
+worse, gaps 11.95 ms at 3,422 draws) — reverted. Command-allocator pool
+is unbounded (`allocators.rs`: `take()` pops `FREE` or creates), so the
+512 result is not pool-size related.
+
+Async compute research (next live session, zero-build): host side
+already supports it — `queues.rs` has a COMPUTE host queue (direct
+lists, index 1; `LARP_ONE_QUEUE` merges it), flights/relay handle
+COMPUTE, and `larp-game` hooks cover async descriptor fills
+(`cctx_descriptor_table_fill_impl`) and the async scheduler enqueue
+(`cctx_kick_async_q` / `frame_gpuqueue_enqueue_batch`). The only
+blocker is structural (`apps/larp/src/subrender.rs` module doc): added
+recording threads would need 2 contexts each and the title has 12 track
+slots. With the title's built 5 threads: 1 + 2*5 = 11 <= 12 fits.
+`LARP_SUBRENDER_WORKERS=5` makes `asked()` return `None`, so
+`recording_threads()` returns before *any* subrender patch — including
+forcing the async switch off (`place()`) — leaving the title's own
+`async_compute_enabled` setting in charge. Experiment:
+workers=5 + `async_compute_enabled=on`; success signal is a non-zero
+compute queue in card-times (currently always 0.00 ms). Cost: recording
+threads 8 -> 5.
+
+Wave32 offline check: `LARP_DUMP_WAVE=32` dumps of `39f0e9`/`6697dff1`
+are byte-identical to wave64 — the dump path does not differentiate
+for these console-wave32 programs. Parked (global wave32 was the run-12
+disaster regardless).
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
