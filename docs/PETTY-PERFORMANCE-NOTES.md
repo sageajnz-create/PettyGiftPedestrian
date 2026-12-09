@@ -351,6 +351,59 @@ are byte-identical to wave64 — the dump path does not differentiate
 for these console-wave32 programs. Parked (global wave32 was the run-12
 disaster regardless).
 
+## Runs 17–18 (2026-12-09 evening): async experiment, an evening transient, LATE_MOST on the dense route
+
+All runs at native 1080p, Series S profile, second monitor; logs preserved
+in scratch (`play-async1.log`, `play-control1.log`, `play-retest1.log`,
+`play-latemost512-evening.log` + matching watch CSVs).
+
+- **Async compute (run 17a): engages but does not help.** `async_compute_enabled=on`
+  + `LARP_SUBRENDER_WORKERS=5` (new `LARPX_SUBRENDER_WORKERS` passthrough in
+  `launch.ps1`) produced a real compute queue (4.6 ms/frame steady in
+  boat windows) but the graphics queue did not shed work (42.0 vs 42.1 ms
+  for the banked `play-dstorage4.log` at draws>=2500); the compute queue
+  mostly waited behind graphics fences (`between lists (compute queue)`
+  51 ms steady). Steady wall 55.9 ms vs 55.2 ms for the banked-config
+  control the same evening (different route segments, hence the caveat).
+  Reverted (`async_compute_enabled=default`); passthroughs kept, unset by
+  default. Note `launch.ps1` no longer forces `LARP_CARD_TIMES=1`;
+  measurement runs set `LARPX_CARD_TIMES=1` (plain `LARP_*` is cleared).
+- **The evening collapses were a transient, not async.** The first two
+  evening runs (19:52 async, 20:00 control) both showed the boat pickup
+  sequence (user: drops whenever the NPC picks up the objective item)
+  with `6697dff1` at 40–162 ms sustained and `39f0e9` at 8–16 ms. The
+  banked control collapsing too killed the async hypothesis; settings
+  lines morning-vs-evening are identical (71 keys, zero diffs), binary
+  and shader-replace set unchanged. The same sequence was cheap in the
+  morning run (`6697dff1` <=3.5 ms, `39f0e9` 0.5 ms) and cheap again in a
+  20:17 retest (0 wedge windows in 121; panel RAM 93% there vs 95% in the
+  bad runs; no OS errors 19:45–20:15). Cause unidentified — other apps
+  during those two launches, or GPU clock/power state on cold starts.
+  Scratch-heavy shaders are the canaries: they fall off a cliff first.
+  If it recurs, capture the process list and GPU clocks live.
+- **`LARP_LATE_MOST=512` on the dense route (run 18): neutral.** Via
+  `LARPX_LATE_MOST` passthrough. Boat 2.5–5k draws unchanged (45.9 ms
+  wall, prep 4.5, gfxQ 43.6 vs retest 46.9/4.7/43.1). Dense >=6k draws:
+  only 6 windows (controller died mid-run; lower draws than retest), prep
+  7.4 ms / gfxQ 47.2 vs retest 11.0 / 56.6 — prep-per-draw lower (~1.1 vs
+  ~1.5 us) but route variance dominates. Default 256 stays.
+- **Installed-shader measurements (RGA gfx1032, rs_max): spill path
+  exhausted for the two named shaders.** Installed `6697dff1` = 2,192 B
+  scratch / 16 KiB LDS / ISA 124,560 (matrix m15 2,128 B, m17 2,112 B —
+  converged; a variant swap is pointless). Installed `39f0e9` = 1,600 B /
+  ISA 602,968 (m15/m16/m17/m18 = 1,600/1,696/1,600/1,616 B — converged).
+  Their remaining runtime cost is scene work, not spill overhead; the
+  constant-index `spill_u` idea's ceiling is now ~1.6 KB of scratch on a
+  shader that costs 0.5 ms on the boat route.
+- **Where the boat-route 43 ms graphics queue actually sits** (retest,
+  6,304 steady frames, draws 2,500–5,000): between-lists gaps total
+  ~8.5 ms, biggest single draw 2.0 ms (`456f02b5`), ray-tracing builds
+  1.3 ms, top compute 0.67 ms (`8bbcbda6`), then a long tail. No single
+  target above 3.2 ms. Dense scenes (>=6k draws, retest): gfxQ 56.6 ms,
+  prep 11.0 ms — native 30 fps there needs GPU-work cuts, not submission
+  tweaks. Resting state is the banked config; all experiment knobs are
+  env-only and unset for normal launches.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
