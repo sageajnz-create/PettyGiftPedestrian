@@ -404,6 +404,24 @@ in scratch (`play-async1.log`, `play-control1.log`, `play-retest1.log`,
   tweaks. Resting state is the banked config; all experiment knobs are
   env-only and unset for normal launches.
 
+## Run 19 (2026-12-10): FSR Quality recheck — proven fallback, native kept
+
+Upstream unchanged (`amd-4.6.1` still tip; fork in sync at `30927f9`).
+Community context: issue #979 (7600 XT, median base 26 fps at FSR
+Balanced + FG), #971 (6700 XT native 24.5 fps), #984 (RT-off question,
+unanswered) — our native numbers are competitive for RDNA2.
+
+FSRQ recheck (`upscaler=fsr`, quality/720p internal, rest banked; the
+run's `play.log` did not flush after a hard close — title-bar CSV in
+scratch `larp-watch-fsrq2.csv`): medians native -> FSRQ are boat
+46.6 -> 33.5 ms, dense 57.8 -> 36.4 ms, all-gameplay 34.0 ms, i.e. at
+the 30 fps cap most of the time. User visual verdict: water flicker
+present but mild, no repeat of the severe pre-bundle water/ground
+glitches. Decision: **revert to native** (`upscaler=off` restored);
+FSRQ filed as the proven one-line fallback. Wedge screenshots that run
+captured the desktop (watcher grabs the foreground window) — keep the
+game focused during spikes. Close via window X for a flushed log.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
