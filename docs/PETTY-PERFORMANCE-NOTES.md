@@ -496,6 +496,17 @@ Code facts banked: layer tick-clock pacing (`frame.rs`, flip wait
 returns immediately when late), sent-ahead presents (`late()`),
 FLIP_DISCARD + `Present(0)` + tearing. Queued: `LARP_EVEN_PACING=1`.
 
+## T2 even pacing (2026-12-10): neutral-to-negative
+
+`LARP_EVEN_PACING=1` (verified active in log): boat 50.9 ms / gfxQ 47.8,
+dense 57.3 / 53.3 at matched draws vs Batch A long-run 46.1/42.9 and
+53.5/49.9 — small gfxQ tax both segments, gaps unchanged, pickup clean.
+Phase alignment is not the gap lever; default off stays. Debug-level
+attribution (`card_clock_line`: idle-behind-us vs title-not-submitted
+vs submitter-waiting) is compiled out in release builds — `CAP = INFO`
+in `larp-core/src/logging.rs` unless the diagnostics feature is on
+(the full-diagnostics build measures at ~5 fps, unusable).
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
