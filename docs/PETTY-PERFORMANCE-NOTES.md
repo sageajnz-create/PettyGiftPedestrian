@@ -486,6 +486,16 @@ blocked by RGA 2.15 rejecting bindless root signatures in auto-gen
 mode (needs graphics-PSO probe / cache extraction; top pixel is a
 9.6 KB DXIL, deferred).
 
+## T1 swap buffers (2026-12-10): neutral
+
+`LARP_SWAP_BUFFERS=4` (default 3): CSV medians boat 46.6 ms (banked
+46.6), dense 56.4 (n=70), pickup clean — present was not flip-buffer
+starved; the AL2-off present balloon is submitter-side
+(execute/settle inside `host::present`), not DXGI queue depth.
+Code facts banked: layer tick-clock pacing (`frame.rs`, flip wait
+returns immediately when late), sent-ahead presents (`late()`),
+FLIP_DISCARD + `Present(0)` + tearing. Queued: `LARP_EVEN_PACING=1`.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
