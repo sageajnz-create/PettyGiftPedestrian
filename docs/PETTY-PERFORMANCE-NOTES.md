@@ -422,6 +422,17 @@ FSRQ filed as the proven one-line fallback. Wedge screenshots that run
 captured the desktop (watcher grabs the foreground window) — keep the
 game focused during spikes. Close via window X for a flushed log.
 
+## Run 20 (2026-12-10): stream_budget 1500 — neutral-negative, reverted
+
+`stream_budget=1500` (native banked otherwise; `play-stream1500.log` in
+scratch): shared VRAM max fell 1.76–2.0 -> 1.23 GB, boat wall/gfxQ a wash
+(44.5/42.1 ms vs 45.9–46.9/43.1–43.6), but boat prep rose 4.7 -> 6.6 ms
+(streamer churn). Dense sample thin and lower-draw (5 windows, avg 5,420
+draws): median looked better (47.9 vs 57.8 ms) but per-draw gfxQ did not
+improve — confounded. Pickup clean. Decision: revert to 2000 (banked
+config unchanged). Stream budget joins async/LATE_MOST in the
+tested-and-neutral drawer on this route.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
