@@ -484,7 +484,11 @@ on it overlaps recording. AL2 stays on. Audit side-results: steady
 computes all proven 0 B scratch (closed); pixel-spill RGA measurement
 blocked by RGA 2.15 rejecting bindless root signatures in auto-gen
 mode (needs graphics-PSO probe / cache extraction; top pixel is a
-9.6 KB DXIL, deferred).
+9.6 KB DXIL, deferred). Update: `dx12_pso_probe_ps` (graphics variant
+of probe7, superset bindless RS) compiles the pair through the driver
+fine, but graphics cached blobs are 954 B references without ELF, and
+the fresh DxcCache deltas hold no validated AMD ELF headers — scratch
+extraction needs `.parc` container parsing. Parked with tooling ready.
 
 ## T1 swap buffers (2026-12-10): neutral
 
