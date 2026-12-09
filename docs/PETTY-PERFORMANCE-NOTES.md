@@ -450,6 +450,16 @@ pre-batchB backup in scratch). Lesson: check `Get-Process larp`
 before assuming a log stub means a hard kill — a live process simply
 has not flushed its tracing buffer yet.
 
+## Batch A long-run validation (2026-12-10, 41 min)
+
+The Batch A session was played long and closed gracefully, flushing the
+full log (`play-batchA-longrun.log` in scratch): 23,011 frames, draws to
+11,005, zero wedge windows, `6697dff1` <=3.5 ms and `39f0e9` <=0.6 ms
+throughout. Boat 46.1 ms (gfxQ 42.9), dense >=5k draws 53.5 ms (gfxQ
+49.9, prep 7.1; ~7.6 us/draw gfxQ, in line with banked native). Batch A
+confirmed neutral-safe; the 2026-12-09 evening transient has not
+recurred in five sessions since.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
