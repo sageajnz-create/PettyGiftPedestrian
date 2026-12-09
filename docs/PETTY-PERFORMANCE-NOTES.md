@@ -433,6 +433,23 @@ improve — confounded. Pickup clean. Decision: revert to 2000 (banked
 config unchanged). Stream budget joins async/LATE_MOST in the
 tested-and-neutral drawer on this route.
 
+## Batch A/B ticks (2026-12-10): A kept (2 of 4 no-ops), B deferred untested
+
+Batch A (`map_msaa=off`, `max_tex_upgrades_per_frame=1`,
+`texture_streaming_quality=low`, `lens_flares_screen_res_div_exponent=4`):
+the log apply line shows the title already defaults `map_msaa=off` and
+`texture_streaming_quality=low` (no-ops); effective changes are
+max_tex 5->1 and flares 2->4. CSV medians vs banked: boat 45.9 vs 46.6,
+dense 49.5 vs 57.8 (lighter segment), pickup clean. Kept, no regression.
+Batch B (`decoration_resolution_shift=3`, `manual_mip_bias=1`,
+`ped_prop_max_texture_quality=low`) is written into the live
+`settings.ini` but was never launched — its recorder attached to the
+still-running Batch A process, so that data is Batch A continuation.
+Next fresh launch loads Batch B by default (or revert from the
+pre-batchB backup in scratch). Lesson: check `Get-Process larp`
+before assuming a log stub means a hard kill — a live process simply
+has not flushed its tracing buffer yet.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
