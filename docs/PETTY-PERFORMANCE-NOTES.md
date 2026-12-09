@@ -460,6 +460,19 @@ throughout. Boat 46.1 ms (gfxQ 42.9), dense >=5k draws 53.5 ms (gfxQ
 confirmed neutral-safe; the 2026-12-09 evening transient has not
 recurred in five sessions since.
 
+## Batch B (run 21, 2026-12-10): reverted wholesale — mip-bias lever closed
+
+`decoration_resolution_shift=3`, `manual_mip_bias=1`,
+`ped_prop_max_texture_quality=low` on top of Batch A: boat 52.1 ms /
+gfxQ 49.9 and dense 59.6 / 56.6 at matched draws (Batch A: 46.1/42.9 and
+53.5/49.9) — a broad ~7 ms gfxQ tax, and shared VRAM max rose
+1.75 -> 2.16 GB instead of falling. Apply-line diagnostics: title
+defaults are decoration shift 1, `manual_mip_bias=-1.5` (deliberately
+finer than nominal; our +1 is a 2.5-level swing and the prime suspect
+under virtual texturing), ped props ultra. No wedges. Reverted from the
+pre-batchB backup; resting config = banked + Batch A. Mip-bias and
+decoration-shift levers are closed for this title/hardware.
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
