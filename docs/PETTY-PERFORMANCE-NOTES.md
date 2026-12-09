@@ -473,6 +473,19 @@ under virtual texturing), ped props ultra. No wedges. Reverted from the
 pre-batchB backup; resting config = banked + Batch A. Mip-bias and
 decoration-shift levers are closed for this title/hardware.
 
+## Run 22 (2026-12-10): Anti-Lag 2 off strongly negative — reverted
+
+Hypothesis: AL2's just-in-time tick manufactures part of the ~8 ms
+GPU gaps. Result opposite: boat 58.7 ms / gfxQ 52.9 (Batch A long-run
+46.1 / 42.9), dense 68.9 / 59.9 at matched draws. Frame-in-layer:
+`the present` balloons 4.0 -> 62.0 ms/frame while blocking waits go
+9.7 -> 0.0 — with AL2 off, pacing serializes inside present; with AL2
+on it overlaps recording. AL2 stays on. Audit side-results: steady
+computes all proven 0 B scratch (closed); pixel-spill RGA measurement
+blocked by RGA 2.15 rejecting bindless root signatures in auto-gen
+mode (needs graphics-PSO probe / cache extraction; top pixel is a
+9.6 KB DXIL, deferred).
+
 ## Build
 
 Toolchain present on the dev machine: Rust 1.98.0 (rustup, MSVC),
