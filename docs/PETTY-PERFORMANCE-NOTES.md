@@ -1007,3 +1007,31 @@ found no validated ELF headers by scanning). Until then, pixel-program
 VGPR/scratch screening is unavailable; DXIL-size ranking (top PS:
 165 KB `11f05e25`, 85 KB `a9a0b814`, 81 KB `659fe9ca`, 78 KB
 `59b1ba49`) is the only offline signal.
+
+### Pixel-program screen via AMD_SC_OPTIONS dumps (2026-12-10)
+
+The retail amdxc64 honors `--dump-prefix --dump-all=1`
+(`AMD_SC_OPTIONS` env, format notes in PrimeBuild-pc's
+rdna2-dx12-shader-research): per-shader ISA + `NumVgprs`/spills
+without touching signed files. Harness: `dx12_pso_probe_ps` with
+per-PS tailored dummy VS (exact input-signature masks/registers from
+`dxc -dumpbin`), real pairs where available. Results dump txts in
+`Temp\opencode\rgp\pixstats\`:
+
+| program | ms/fr | VGPR | SGPR | spills | inst |
+|---|---|---|---|---|---|
+| a9a0b814cd938ec0 (PS) | 0.371 | **227** | 99 | **30 scalar** | 9690 |
+| 48e74d16cbfa45e3 (PS) | 0.296 | **170** | 102 | **18** | 8187 |
+| 659fe9cae59dbd88 (PS) | 0.660 | 112 | 69 | 0 | 9589 |
+| 59b1ba494f18c894 (PS) | 0.678 | 103 | 60 | 0 | 6499 |
+| 64ea0f3428db6a24 / 6539386a (PS) | 0.5/0.31 | 53 | 78 | 0 | 3336 |
+| 456f02b52910aabc (PS) | 2.033 | 18 | ~40 | 0 | 837 |
+| f3c75a8647f760c7 (VS) | 0.274 | 105 | 100 | 0 | 21819 |
+
+Two spill outliers exist but total only ~0.67 ms/fr; the ~25 ms pixel
+tail is hundreds of healthy programs. No broad structural fix:
+translator wave forms are identical, SCOptions are unreachable
+(PrimeBuild's negative control), and the sink/remat probes would
+only address the two outliers' spill fraction. Mesh-paired PS
+(`11f05e25` et al.) remain unscreened (probe is VS+PS only); several
+real pairs fail probe RS superset matching (E_INVALIDARG).
