@@ -970,3 +970,13 @@ off for frame purposes. The foliage-area gathers point at
 raymarched local-light gathers are not gated by that key. Restored.
 Next test: foliage culling pushed further (`grass_lod` 0.5->0.25,
 `small_cull_threshold` 2->4; both currently mid-scale values).
+
+Foliage cull push (`grass_lod` 0.25 + `small_cull_threshold` 4, same
+foliage route): user reports foliage much smoother but moving
+strangely (grass LOD artifacts at 0.25). Numbers inconclusive vs the
+poke1 control on the same area: gfxQ median 66.2 vs 78.9, `6697dff1`
+weighted 19.4 vs 24.4 ms/fr, but between-lists gaps rose (3.7 -> 6.0)
+and route variance dominates (44-48 windows). Not banked; restored.
+The foliage-area gathers (`6697dff1` median 37-91 ms across sessions
+there, vs <=3.7 ms on the boat route) remain the dense-route wall;
+`rt_local_shadows=off` did not gate them.
