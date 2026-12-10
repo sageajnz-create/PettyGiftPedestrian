@@ -963,3 +963,10 @@ cutscene potato, gameplay fine — one field (likely +0x570 f32=16.0)
 is texture-streaming-related; not a perf lever. Batch fields crossed
 off for frame purposes. The foliage-area gathers point at
 `rt_local_shadows` for the next single-variable test.
+
+`rt_local_shadows=off` (single variable, same foliage route):
+**inert for the gathers** — `6697dff1` median 37.2 ms, 34/49 windows
+>=5 ms (control sessions 46-91 ms median), gfxQ median 83.3. The
+raymarched local-light gathers are not gated by that key. Restored.
+Next test: foliage culling pushed further (`grass_lod` 0.5->0.25,
+`small_cull_threshold` 2->4; both currently mid-scale values).
