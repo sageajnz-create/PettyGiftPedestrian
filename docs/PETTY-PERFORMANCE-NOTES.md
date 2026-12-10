@@ -980,3 +980,13 @@ and route variance dominates (44-48 windows). Not banked; restored.
 The foliage-area gathers (`6697dff1` median 37-91 ms across sessions
 there, vs <=3.7 ms on the boat route) remain the dense-route wall;
 `rt_local_shadows=off` did not gate them.
+
+`+0x4b0:u32:1` poke (foliage route): gathers in 16/29 present-windows
+(55%) vs ~85% in control sessions, gfxQ median 55.3 (lowest of the
+foliage sessions), but p90/max unchanged (118-152 ms bursts remain)
+and route variance (83 windows) prevents a clean attribution. User:
+same look, shaky leaf animation. Not banked. Candidate-field empirical
+testing is at diminishing returns; the remaining certain lever for
+the boat-route milestone is the already-proven FSR Quality fallback
+(46.6 -> 33.5 ms CSV median, run 19), pending a user decision to
+revisit it with precise card-times measurement.
