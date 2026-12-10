@@ -806,3 +806,13 @@ Also from the settings audit: all 81 table keys are set in
 — a null lever, and a Phase-2 OGhidra question (who reads block+0x4d4?).
 Run B pivoted to `ped_max_texture_quality=low` (documented reader,
 untested alone).
+
+Run B (`ped_max_texture_quality=low`) crashed during the first cutscene:
+guest-image first-chance exception `0x80000003` at
+`larp-image+0x2279daa` (unhandled) amid a cutscene-entry pipeline storm
+(29 `dxil v2: malformed` drops), only 2 gameplay windows captured —
+inconclusive. No device-removed. Banked config/binary restored
+(`play-pedmaxlowB-crash.log` in scratch). The key's expected value was
+low (NPC texture residency, not frame ms; the texture family tested
+net-negative in Batch B), so B is skipped rather than retried; Phase 2
+(OGhidra settings-block hunt) is the higher-value track.
