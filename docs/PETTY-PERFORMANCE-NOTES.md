@@ -754,3 +754,30 @@ frame-weighted per frame:
   commit `7a7e891`. Banked binary `C9040775...` restored after the run;
   the rtcounts binary is kept in scratch as
   `larp.exe.rtcounts-DCE688E2.bak`.
+
+### REA/Ghidra pass over the shipped binary (2026-12-10)
+
+- MCP/SDK Ghidra import of the shipped `larp.exe` exceeded the 330 s
+  startup deadline (retryable). The REA CLI 6.8.0 route works with
+  `GHIDRA_INSTALL_DIR=C:\Users\sagea\tools\ghidra_12.1.4_PUBLIC`,
+  `JAVA_HOME` at the JDK 21 install, and
+  `REA_GHIDRA_STARTUP_TIMEOUT_MS=3600000`. Each CLI query re-imports
+  (~15 min); the snapshot (0.25 MB in scratch) carries evidence
+  metadata, not the analysis DB.
+- `search_strings` for "layer: ray-tracing structure builds":
+  `0x140aa6158` (evidence `ev_f31a5468...`). Xrefs (`ev_7d5a61d5...`):
+  `0x14040d1bd`, `0x14040d1de`, both in `FUN_1404099e0` — the inlined
+  `record_jobs` monolith (5,195 pseudocode lines, evidence
+  `ev_fbbf80ae...`). The region matches source order exactly:
+  "[layer: host ray-tracing builds]" used_pipeline, position write
+  copies, then the cardzones `own()` guard with the string at
+  rt.rs:3366, followed by the desc/scratch assembly loop (stride
+  0x68) feeding the driver build call at rt.rs:3381. Shipped binary
+  == source here; no hidden extra path.
+- Target-free `inspect_rust_binary` (`ev_38f60597...`): sha256
+  `c9040775...facc3e` (the banked binary), no `.dep-v0`, inferred
+  rustc commit `88d9e12a...`.
+- Scratch: `Temp\opencode\rea-larp\` (evidence JSONs, snapshot,
+  `FUN_1404099e0.c`). Do not run live game sessions while a Ghidra
+  import is running (CPU/RAM contention; the rtcounts session crashed
+  with device-removed while an import was active).
