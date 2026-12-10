@@ -688,3 +688,38 @@ registers (some duplicated: the two alternative march paths hold identical
 Conclusion: reaching <=128 VGPR is not reachable by incremental edits of
 this reconstruction; it would need an algorithmic rewrite (phased
 recomputation) of a 6,500-line exact-reconstruction shader. Parked.
+
+## RT builds, f22a, top draw quantified (banked card-times, 2026-12-10)
+
+Parsed every card-times window in the four banked native logs
+(`Temp\opencode\rgp\RT-F22A-STATS.md`):
+
+- **`layer: ray-tracing structure builds`: 1.0-2.5 ms/frame** whenever
+  gameplay runs (weighted avg 1.58 longrun, 2.33 VRS run, 1.49 retest,
+  1.16 dstorage), median 1.3-1.7 stretches/frame, longest single stretch
+  22-33 ms in streaming bursts. Source: `rt.rs` `built()` hooks the
+  title's Batched2X asks; the driver build is recorded per description
+  under the cardzones `own()` label (rt.rs:3366/3381); flags are
+  title-set (0x20 = PERFORM_UPDATE), and update-without-structure is
+  promoted to a full build (rt.rs:2099). The builds/updates/tops split
+  only exists in the `tracing::debug!` `rt::report()` summary, absent
+  from all banked logs; `launch.ps1` gained an env-only `LARPX_LOG`
+  passthrough for one debug-filtered run to capture it.
+- **`f22a76fc` (ScreenProbes_TraceRays...WithFar): scene bursts, not a
+  constant.** Median 0.33-0.89 ms but p90 12.5 ms in the VRS run's dense
+  segment (gfxQ>=55 windows average 12.61 ms), always 1 stretch/frame,
+  longest stretch to 48 ms. It is the upstream-optimized replacement
+  (host TraceRayInline at 5 sites, already 0 B scratch): cost is
+  hardware traversal over scene rays. No screen-probe key exists in the
+  layer's 82-key settings table; GI/reflection quality are already low.
+- **Top steady draw `e732a8b4 + 456f02b5`: a constant ~2.0 ms/frame** in
+  every gameplay window of every log. Translator output (no owned
+  HLSL): fullscreen-style VS/PS pair (POSITION.xy/TEXCOORD in, one
+  float4 target out, wave ops in the PS; 9.6 KB DXIL). Fixed-resolution
+  per-pixel cost, broad like the 191ecaed pressure - no offline lever
+  identified.
+- REA pass over the shipped binary: MCP Ghidra import exceeded its
+  330 s startup deadline (retryable); target-free REA inspection
+  confirms sha256 `c9040775...facc3e` (the banked binary), no
+  cargo-auditable `.dep-v0`, inferred rustc commit `88d9e12a...`.
+  A CLI search with a raised deadline is in flight.
