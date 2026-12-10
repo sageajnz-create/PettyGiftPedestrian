@@ -908,3 +908,21 @@ located in this round; likely a .rdata template memcpy in the boot
 chain (manager singleton from vtable DATA at 0x146194ce0 area).
 Phase 2 deliverables banked: anchors, manager layout, copy function,
 23 candidate fields, 73 readers. Semantics work remains open-ended.
+
+### Tops conversion experiment: fires, saves nothing (2026-12-10)
+
+`LARP_TOPS_UPDATE=1`: tops get `ALLOW_UPDATE` injected at `header()`
+(the single flag choke point, so prebuild sizes/spans stay
+consistent); `record_jobs` converts a top build into an in-place
+refit when a standing updatable structure of equal
+`ResultDataMaxSizeInBytes` stands there. V1 (conversion only, no
+injection) converted 0.000/frame — title tops are built without
+`ALLOW_UPDATE`, so nothing was eligible; that binary is the control.
+
+V2 (`play-topsconv2.log` vs `play-topsconv1.log`, same foliage-heavy
+driving style): converted **2.84/frame** in the boat segment (of
+3.89 tops), 4.00 max — but RT-builds time is unchanged (**1.78 vs
+1.66 ms** boat, gfxQ 49.3 vs 49.1; dense likewise within noise).
+AMD refits of these tops cost what builds cost. No visual artifacts
+reported. Knob kept env-gated and off by default (like LATE_MOST);
+banked binary restored. Commit: `rt` experiment (see git log).
