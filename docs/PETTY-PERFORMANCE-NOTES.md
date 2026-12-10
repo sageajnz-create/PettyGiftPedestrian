@@ -953,3 +953,13 @@ empirically: `LARP_FIELD_POKE` env (larp-hle `applying()`, raw
 off:kind:value writes into every applied block; launch.ps1
 `LARPX_FIELD_POKE` passthrough). Batch 1 pokes the five scalar
 candidates to zero; bisect on any movement.
+
+Poke batch 1 result (`play-poke1.log`): all five pokes applied (log
+lines confirm), **no measurable frame effect** vs the topsconv
+control sessions on the same foliage-heavy route — `6697dff1` median
+87.7 ms vs 91.3/46.5 control (the gather explosion is the area, not
+the pokes; it is absent on the boat route, max 3.7 ms). User report:
+cutscene potato, gameplay fine — one field (likely +0x570 f32=16.0)
+is texture-streaming-related; not a perf lever. Batch fields crossed
+off for frame purposes. The foliage-area gathers point at
+`rt_local_shadows` for the next single-variable test.
