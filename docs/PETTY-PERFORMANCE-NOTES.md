@@ -990,3 +990,20 @@ testing is at diminishing returns; the remaining certain lever for
 the boat-route milestone is the already-proven FSR Quality fallback
 (46.6 -> 33.5 ms CSV median, run 19), pending a user decision to
 revisit it with precise card-times measurement.
+
+### Pixel-tail audit blocked on tooling (2026-12-10)
+
+RGA 2.15 graphics stats for translator pixel programs remain blocked:
+auto-generated root signatures die on the
+`CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED` flag token; `--rs-bin` +
+`--gpso` template fails PSO creation (RS/layout mismatch); single-stage
+`--ps-blob` forces a VS autogen that fails. The D3D12-direct probe
+(`dx12_pso_probe_ps`) compiles pairs through the real driver but
+exposes no register stats, and `GetCachedBlob` yields only a 954 B
+reference. Driver code objects live in AMD DxcCache `.parc` containers
+(`%LOCALAPPDATA%\AMD\DxcCache`, 4.3 GB + 1.6 GB files) in AMD's own
+chunked format — extracting ELFs needs a PARC parser (the 12-09 probe
+found no validated ELF headers by scanning). Until then, pixel-program
+VGPR/scratch screening is unavailable; DXIL-size ranking (top PS:
+165 KB `11f05e25`, 85 KB `a9a0b814`, 81 KB `659fe9ca`, 78 KB
+`59b1ba49`) is the only offline signal.
