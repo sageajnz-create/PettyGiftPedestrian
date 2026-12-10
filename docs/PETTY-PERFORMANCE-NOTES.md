@@ -852,3 +852,29 @@ Anchors from the fork's hook table map 1:1 to guest VAs:
   [block+disp] enum compares), a further round.
 - Scratch: `Temp\opencode\oghidra-game\` (hunt_results.json,
   hunt_refined.json, known_offsets.json, scripts).
+
+Reader-tracing round (same day): apply callers are
+`0x141eb9350`, `0x145b56420` (big forwarders), `0x1422429d0` (restart
+path: applies manager+0x1638 when +0x248b set), `0x142246720` (pending
+path: applies manager+0xf40 when +0x248b clear), the latter called
+only from `update` `0x140cab420` — chain fully verified against the
+fork's hook table. Manager layout: current +0x848, pending +0xf40,
+restart-pending +0x1638 (each 0x6F8), flags +0x2488/+0x2489/+0x248b.
+
+Re-hunt requiring the manager+0x848 hop in-function found **73 reader
+functions** touching candidate/known graphics-range displacements;
+71 touch >=1 candidate field (top: `0x14227d1f0` 14 candidates + 27
+known; per-field reader counts 9-20 for most candidates). BUT
+semantics resisted: the top readers are block-management code
+(zero-initializing field arrays, copies), no enum-compare context
+around candidate accesses in the top 20 decompiles, and the big apply
+callers are forwarder clusters without defaults writes. The genuine
+boot-defaults initializer (which would give types/defaults per
+candidate field) was not located in this round; subsystem readers
+likely receive a cached block pointer and never hop +0x848 in-function.
+
+Net Phase-2 deliverable: verified anchors + manager layout + 23
+candidate fields + 73-function reader set (scratch
+`hunt2_readers.json`). Naming fields needs per-field reader tracing
+(the slow way) or the defaults initializer. Parked here pending
+direction; Phase 3 (wave32 bisect) is the bounded alternative.
