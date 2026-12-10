@@ -518,3 +518,27 @@ VS Community 18 (MSVC 14.52). `cargo build --release -p larp` expected;
 shader cache in the installed package is keyed by host wave/settings
 (`crates/larp-gpu/src/shader_cache.rs:97`), so a fork binary with default
 settings should reuse it.
+
+## VRS base rates (2026-12-10): real calls, zero gain - reverted
+
+- The layer silently dropped `RSSetShadingRate`: newer list layout slot
+  124 (`0x3f0`) was mapped to `ignored_state`. The title never calls
+  `RSSetShadingRateImage` (`0x400` is unwritten; no missing-slot warning
+  in any preserved log), so it uses tier-1 base rates only and our
+  bundle's `vrs_enabled=on` (title default: off) did nothing on PC.
+- Tier-1 pass-through implemented and built: slot 124 ->
+  `state::shading_rate`, stored in `draw::State` like the viewports,
+  applied with `ID3D12GraphicsCommandList5::RSSetShadingRate`, replayed
+  in `set_again`; distinct-combo tracing.
+- Trace at world entry: the title sets base 0 (1x1), 1 (1x2), 4 (2x1)
+  and 5 (2x2), all with passthrough combiners (0,0) - it really does ask
+  for coarse shading in-world.
+- Measured (`LARPX_CARD_TIMES=1`, 5-7.6k draws, same route): gameplay
+  median 45.9 ms vs Batch A 45.1; boat 2-5k 45.7 vs 45.2; dense >=5k
+  49.7 vs 49.2; gfxQ 43.64. No measurable gain, and the user saw blocky
+  cloud textures behind a distant building (the 2x2 pass). Reverted:
+  sources restored, banked binary `C9040775...FACC3E` reinstalled.
+- Conclusion: VRS-eligible passes are not the native-1080p bottleneck;
+  frame cost is spread across draws, RT structure builds and submission
+  gaps. Closed unless the future native port wants its own shading-rate
+  surface. Evidence: `play-vrs1-world.log`, `larp-watch-vrs1-world.csv`.
