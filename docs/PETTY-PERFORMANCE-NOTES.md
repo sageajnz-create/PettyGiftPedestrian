@@ -614,3 +614,55 @@ Reusable offline instruments: `dxc -dumpbin <dxil>` for container
 metadata (`NumThreads`, shader hash), and `rga -s bin --co <elf>` to
 **disassemble a compiled code object without the GUI**. Extraction and
 sweep scripts live in `Temp\opencode\rgp\`.
+
+## Register-pressure study of 191ecaed (offline, dxc + RGA)
+
+Follow-up to the RGP identification: can the shadow-cascade replacement be
+restructured to <=128 VGPR (5 waves/SIMD instead of 4)?
+
+### An offline loop exists now (no game run needed)
+
+`dxc -nologo -T cs_6_6 -E main -HV 2021 -O3 -Qstrip_reflect` on
+`shaders/replace/191ecaed66eea3b1.compute.hlsl` reproduces the installed
+`bin\shader-replace\191ecaed66eea3b1.compute.dxil` **byte for byte**
+(sha256 50C7020A...E45, 173,496 B; dxc from Windows Kits 10.0.26100.0).
+Driver ISA and stats come from `rga -s bin --co <driver ELF>
+--isa/--livereg` and `rga -s dx12 -c gfx1032 --cs-blob x.dxil --rs-bin
+rs_max.bin -a s.csv` on the ELF extracted from the RGP trace.
+
+### Driver code object (gfx1032)
+
+- 18,438 instructions, **no back edges** (straight line + 662 forward
+  branches), matching the header's "no back edge".
+- 0 B scratch; 160 VGPR allocated (max live 159); 100 SGPR of 106;
+  512 B LDS; ISA 95,696 B.
+- Live-register profile is **broad, not spiky**: average ~124 at the start
+  rising to ~145 mid-program, max 159; 71% of instructions run at >=128
+  live values; 3,145 at >=144, 941 at >=152, 169 at >=156. Values defined
+  in the first 500 instructions are still live at ~80% through.
+
+### Levers tested and closed
+
+| Variant | VGPR | ISA |
+|---|---|---|
+| baseline -O3 | 160 | 95,676 |
+| `[branch]` on all 352 `if (live)` | 160 | 97,604 |
+| `[branch]` on 3,634 `if (ex)` | 160 | 97,060 |
+| both | 160 | 99,100 |
+| `-Gfp` (prefer flow control) | 160 | 99,100 |
+| `-Gfa` | dxc refuses | - |
+| `-O1` | 160 | 95,652 |
+| `-Od` | 144 | 122,684 (+28%) |
+
+- Branch flattening is not the pressure source (hints change nothing).
+- Uniform-value relocation cannot help: at the peak 94% of live values are
+  results of vector ops and only 5-8% are `v_mov` from SGPRs.
+
+### Verdict
+
+Getting 5 waves needs <=128 VGPR: shave ~31 at the peak and ~10 across 71%
+of the program. That means a substantial rewrite of the reconstructed
+dataflow (or a recompute-instead-of-keep pass over the ~30 longest-lived
+values), with a ceiling of +25% occupancy on a pass that is 0.45 ms median
+but ~4.6 ms in shadow-heavy windows. Parked as a big-rewrite option.
+Scratch: `Temp\opencode\rgp\VGPR-STUDY.md` plus the scripts beside it.
