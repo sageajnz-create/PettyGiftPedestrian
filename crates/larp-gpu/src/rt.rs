@@ -4682,6 +4682,35 @@ static LAST: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 #[cfg(feature = "diagnostics")]
 static FAILURES_SEEN: AtomicU64 = AtomicU64::new(0);
 
+/// Per-window host ray-tracing counts under `LARP_CARD_TIMES`: plain builds have no
+/// diagnostics [`report`], so the card-times report calls this instead. The swapped
+/// counts are the window's; under the diagnostics feature this does nothing (the
+/// report there reads the same counters).
+pub(crate) fn counts(frames: f64) {
+    #[cfg(feature = "diagnostics")]
+    let _ = frames;
+    #[cfg(not(feature = "diagnostics"))]
+    {
+        let per = |i: usize| C[i].swap(0, Ordering::Relaxed) as f64 / frames;
+        tracing::info!(
+            "host ray tracing counts per frame: builds {:.2}, updates {:.2}, top-level \
+             builds {:.2}, rehydrates {:.2}, copies {:.2}, updates without a structure \
+             (full builds) {:.2}, compacted copies {:.2}; the title's calls: builds \
+             {:.2}, rehydrates {:.2}, copies {:.2}",
+            per(C_BUILDS),
+            per(C_UPDATES),
+            per(C_TOPS),
+            per(C_REHYDRATES),
+            per(C_COPIES),
+            per(C_UPDATE_WITHOUT),
+            per(C_COMPACTED),
+            per(C_CALL_BUILDS),
+            per(C_CALL_REHYDRATES),
+            per(C_CALL_COPIES),
+        );
+    }
+}
+
 /// The report's lines (diagnostics): what the hooks built, refused and bound, and the counts
 /// of the sites with a candidate body.
 #[cfg(feature = "diagnostics")]
