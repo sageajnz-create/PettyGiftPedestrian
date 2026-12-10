@@ -1035,3 +1035,10 @@ translator wave forms are identical, SCOptions are unreachable
 only address the two outliers' spill fraction. Mesh-paired PS
 (`11f05e25` et al.) remain unscreened (probe is VS+PS only); several
 real pairs fail probe RS superset matching (E_INVALIDARG).
+
+Sink-probe experiment on the two spill outliers (patch re-applied,
+then reverted): `sink_and_remat` modes 1-3 make both **worse** —
+`a9a0b814` 227 VGPR/30 spills -> 234/34 (all modes identical stats),
+`48e74d16` 170/18 -> 193/36. Rematerialized values pressure amdxc's
+allocator more than the live ranges they replaced. Closed; DXILs in
+`Temp\opencode\rgp\wavedump\sink*\`.
