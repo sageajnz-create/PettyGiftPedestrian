@@ -666,3 +666,25 @@ dataflow (or a recompute-instead-of-keep pass over the ~30 longest-lived
 values), with a ceiling of +25% occupancy on a pass that is 0.45 ms median
 but ~4.6 ms in shadow-heavy windows. Parked as a big-rewrite option.
 Scratch: `Temp\opencode\rgp\VGPR-STUDY.md` plus the scripts beside it.
+
+### Restructure probes (same day, offline)
+
+Source-level live-range ranking (`Temp\opencode\rgp\src_span.py`) showed the
+longest-lived values are the ~53 view words (`e_*`/`sh_*`, live ~6,500
+statements), the tile and pixel coordinates, and a set of console vector
+registers (some duplicated: the two alternative march paths hold identical
+1,748-2,003 statement spans each).
+
+- **Inlining all 53 view words at their 246 use sites** (semantics
+  unchanged: the table does not change within a dispatch): SGPR 100 -> 92,
+  ISA 95,676 -> 97,948, **VGPR still 160**. Uniform-value pressure is not
+  the VGPR driver.
+- **Cutting either march path's body** (diagnostic, not shippable;
+  0x3f90-0x4688 and 0x7618-0x7d10 hollowed out brace-preserving):
+  **both variants still 160 VGPR** (ISA 90,680 / 91,352). No single region
+  owns the peak - the pressure is inherent to the per-pixel dataflow, not an
+  overlap artifact of the `live`-flag reconstruction style.
+
+Conclusion: reaching <=128 VGPR is not reachable by incremental edits of
+this reconstruction; it would need an algorithmic rewrite (phased
+recomputation) of a 6,500-line exact-reconstruction shader. Parked.
