@@ -926,3 +926,30 @@ driving style): converted **2.84/frame** in the boat segment (of
 AMD refits of these tops cost what builds cost. No visual artifacts
 reported. Knob kept env-gated and off by default (like LATE_MOST);
 banked binary restored. Commit: `rt` experiment (see git log).
+
+### Defaults initializer found; candidate fields typed (2026-12-10)
+
+Boot chain traced in Ghidra: constructor `FUN_145812900` (vtable
+`0x146194cc0`, slots via xref DB since file bytes are relocation-zero)
+-> singleton `DAT_14aad3ce0[1]` -> slot1 `FUN_145b563a0(mode=1)` ->
+`FUN_141d6fe80(mgr, current)` -> `FUN_145b37870(block+0x450)` writes
+graphics-part defaults (validated: lod_scale=0.75f at +0x524,
+max_tex_upgrades=5 at +0x560, vrs=0 at +0x619). Manager layout:
+current +0x848, pending +0xf40, restart +0x1638 (0x6F8 each), flags
++0x2488/+0x2489/+0x248b.
+
+Candidate field types/defaults from the initializer (+ globals in
+.rdata): +0x510 f32=0.2 (between dir_ss_shadow and fur), +0x5b0
+u8=1 (shadow cluster, between shadow_soft and ssro), +0x4cc u32=1
+(between reflection and tessellation), +0x570 f32=16.0 and +0x574
+f32=1.0 (before ped_max), +0x578 u32=1, +0x4b0 u32=0 (memset; not
+written by the initializer), +0x598 u16 region=0, +0x600 u32=1,
++0x62x-0x66x video-part tail. Full map:
+`Temp\opencode\oghidra-game\defaults_map.json`.
+
+Semantics by decompile resisted (readers are block-management code;
+register-reuse coincidences everywhere), so candidates are tested
+empirically: `LARP_FIELD_POKE` env (larp-hle `applying()`, raw
+off:kind:value writes into every applied block; launch.ps1
+`LARPX_FIELD_POKE` passthrough). Batch 1 pokes the five scalar
+candidates to zero; bisect on any movement.

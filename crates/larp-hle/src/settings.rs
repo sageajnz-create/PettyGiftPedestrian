@@ -730,6 +730,48 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
     }
 }
 
+/// Raw settings-block pokes from `LARP_FIELD_POKE` (`off:kind:value,...`, kind
+/// `u8`/`u32`/`i32`/`f32`, off decimal or `0x..`): written into every block at
+/// [`applying`], after the named options. For measuring fields the settings
+/// table does not expose (offsets from the title's defaults initializer);
+/// unset: nothing.
+fn field_pokes() -> &'static [(usize, Vec<u8>)] {
+    static POKES: OnceLock<Vec<(usize, Vec<u8>)>> = OnceLock::new();
+    POKES.get_or_init(|| {
+        let Some(text) = std::env::var_os("LARP_FIELD_POKE") else {
+            return Vec::new();
+        };
+        let text = text.to_string_lossy();
+        let mut out = Vec::new();
+        for entry in text.split(',') {
+            let mut it = entry.split(':');
+            let (Some(off), Some(kind), Some(val)) = (it.next(), it.next(), it.next()) else {
+                continue;
+            };
+            let off = off.trim();
+            let Ok(off) = (if let Some(h) = off.strip_prefix("0x") {
+                usize::from_str_radix(h, 16)
+            } else {
+                off.parse()
+            }) else {
+                continue;
+            };
+            let val = val.trim();
+            let bytes: Option<Vec<u8>> = match kind.trim() {
+                "u8" => val.parse::<u8>().ok().map(|v| v.to_le_bytes().to_vec()),
+                "u32" => val.parse::<u32>().ok().map(|v| v.to_le_bytes().to_vec()),
+                "i32" => val.parse::<i32>().ok().map(|v| v.to_le_bytes().to_vec()),
+                "f32" => val.parse::<f32>().ok().map(|v| v.to_le_bytes().to_vec()),
+                _ => None,
+            };
+            if let Some(bytes) = bytes.filter(|b| off + b.len() <= BLOCK_SIZE) {
+                out.push((off, bytes));
+            }
+        }
+        out
+    })
+}
+
 /// At the entry of `frame_settings_mgr_apply(manager, block, flag)`: our
 /// values into `block`, which the title is about to make current; the
 /// title's own values read from it first where ours are not in it.
@@ -772,6 +814,16 @@ pub unsafe fn applying(block: *mut u8) {
                     );
                 }
             }
+        }
+    }
+    for (off, bytes) in field_pokes() {
+        // SAFETY: the caller's block, writable; the offset fits [`BLOCK_SIZE`].
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), block.add(*off), bytes.len()) };
+        if first {
+            println!(
+                "settings       field poke: +{off:#x} = {} (LARP_FIELD_POKE)",
+                bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+            );
         }
     }
     if first {
