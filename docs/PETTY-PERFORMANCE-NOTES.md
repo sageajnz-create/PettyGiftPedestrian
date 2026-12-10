@@ -781,3 +781,28 @@ frame-weighted per frame:
   `FUN_1404099e0.c`). Do not run live game sessions while a Ghidra
   import is running (CPU/RAM contention; the rtcounts session crashed
   with device-removed while an import was active).
+
+### Stream 1500 with RT counts: RT work falls, frame does not (2026-12-10)
+
+Run A of the Phase-1 plan (`play-stream1500-rtcounts.err`, 169 windows;
+session closed by killing a wedged-on-exit process — the `.err` tracing
+flush had all 168+ windows live). Boat segment vs stream-2000 baseline:
+
+| | RT ms | builds | updates | rehydr. | tops | gfxQ |
+|---|---|---|---|---|---|---|
+| stream 2000 | 2.28 | 3.10 | 13.98 | 0.99 | 4.00 | 45.0 |
+| stream 1500 | 1.88 | 1.67 | 10.16 | 0.53 | 4.00 | 44.9 |
+
+Mechanism: a tighter stream budget means fewer streamed structures, so
+the title updates/builds/rehydrates fewer BVHs (-0.4 ms RT boat) — but
+the saved time does not reach the frame total (texture streaming churn
+elsewhere absorbs it), and the user reported visibly potato textures/
+NPCs after the boat scene. Stream budget closed for the second time,
+now with the mechanism measured. Banked 2000 restored.
+
+Also from the settings audit: all 81 table keys are set in
+`settings.ini`, values floored except the texture family;
+`texture_quality` itself has no reader in title code (settings.rs:538)
+— a null lever, and a Phase-2 OGhidra question (who reads block+0x4d4?).
+Run B pivoted to `ped_max_texture_quality=low` (documented reader,
+untested alone).
