@@ -723,3 +723,34 @@ Parsed every card-times window in the four banked native logs
   confirms sha256 `c9040775...facc3e` (the banked binary), no
   cargo-auditable `.dep-v0`, inferred rustc commit `88d9e12a...`.
   A CLI search with a raised deadline is in flight.
+
+### RT counts measured: updates dominate, tops are a constant 4/frame
+
+One live run with the new counters (`play-rtcounts1.log`, 166 paired
+windows / 17,533 frames; session ended in the known RX 6000
+device-removed crash while a REA/Ghidra import was also running —
+counts unaffected, timings likely inflated). Gameplay segments,
+frame-weighted per frame:
+
+| Segment | RT ms | builds | updates | tops | rehydr. | copies |
+|---|---|---|---|---|---|---|
+| boat (gfxQ 35-55) | 2.28 | 3.10 | 13.98 | 4.00 | 0.99 | 0.39 |
+| dense (gfxQ >=55) | 3.26 | 3.13 | 17.62 | 4.00 | 2.00 | 0.73 |
+
+- **Updates are the volume**: ~14-18 bottom-level refits per frame,
+  title-issued. RT ms correlates updates 0.52, rehydrates 0.60,
+  title build calls 0.50, builds 0.26, tops ~0.
+- **Tops are exactly 4 top-level builds every gameplay frame** (median
+  and max both 4.0) — a constant baseline inside the RT cost, not its
+  variance.
+- **Updates without a structure: 0.000 always.** No full-build
+  promotions happen; that conversion lever is empty.
+- Builds are flat boat->dense (3.10 -> 3.13) while RT ms rises ~1 ms,
+  tracking updates (+3.6/frame) and rehydrates (+1.0/frame) instead.
+  Marginal cost is roughly 0.2-0.3 ms per update at the segment edge
+  (confounded), and rehydrates (streamed prebuilt structures) are the
+  strongest single correlate.
+- Counters patch: `rt::counts()` (+1 call in cardzones report),
+  commit `7a7e891`. Banked binary `C9040775...` restored after the run;
+  the rtcounts binary is kept in scratch as
+  `larp.exe.rtcounts-DCE688E2.bak`.
