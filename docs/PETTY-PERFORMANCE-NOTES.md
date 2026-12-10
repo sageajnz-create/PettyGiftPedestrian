@@ -816,3 +816,39 @@ inconclusive. No device-removed. Banked config/binary restored
 low (NPC texture residency, not frame ms; the texture family tested
 net-negative in Batch B), so B is skipped rather than retried; Phase 2
 (OGhidra settings-block hunt) is the higher-value track.
+
+### Phase 2 OGhidra settings-block hunt (2026-12-10)
+
+Import: `analyzeHeadless` full auto-analysis of
+`game_scarlett_master.exe` succeeded (4,203 s, 1.62 GB project
+`Temp\opencode\oghidra-game\gta6.gpr`, program base 0x140000000).
+Anchors from the fork's hook table map 1:1 to guest VAs:
+
+- `frame_settings_mgr_apply` RVA 0x1D70C40 = `0x141d70c40`: copies the
+  incoming block to manager+0x848 (`FUN_141d70750`, the field-by-field
+  copy: 253 accesses, 159 distinct displacements up to +0x6f0 — the
+  whole 0x6F8 block layout), then `FUN_145bf9da0` marks state.
+  Manager layout: current block +0x848, pending flag +0x2488,
+  restart flag +0x248B, set vtable slot +0x40; update RVA 0xCAB420,
+  needs_update RVA 0x4F6C90.
+- Displacement hunt (all functions, memory operands in
+  [0x400,0x700]): the naive "many known offsets" ranking is polluted
+  by coincidental struct overlaps (e.g. FUN_1455a77e0 reads +0x4a8 as
+  float — a different struct) and by immediate operands equal to
+  known offsets (FUN_145395d90 touches all 74 as immediates). The
+  register-refined pass (one base register explaining >=32 known
+  offsets in 11 functions) still mostly surfaces coincidental
+  structs (FUN_14054fd30 is a 5x0xa0-block initializer, half-float
+  patterns), **not** proven settings readers.
+- Consensus candidate unexposed graphics-part fields (same-register
+  accesses in >=4 of 11 refined functions, minus the 7 table keys a
+  first parser missed): +0x480, +0x488, +0x490, +0x498, +0x4b0,
+  +0x4cc, +0x4e0, +0x4e4, +0x4e8, +0x510, +0x56c, +0x570, +0x574,
+  +0x578, +0x598, +0x5b0, +0x5c0, +0x600, +0x628, +0x630, +0x638,
+  +0x640, +0x648. Several are wide/vector fields (16-byte stores at
+  +0x480/+0x4cc/+0x56c/+0x5c0 in the initializer). Semantics NOT yet
+  established for any of them — that needs readers traced from the
+  manager singleton (apply callers -> manager global -> xrefs ->
+  [block+disp] enum compares), a further round.
+- Scratch: `Temp\opencode\oghidra-game\` (hunt_results.json,
+  hunt_refined.json, known_offsets.json, scripts).
