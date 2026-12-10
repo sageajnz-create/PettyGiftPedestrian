@@ -1042,3 +1042,21 @@ then reverted): `sink_and_remat` modes 1-3 make both **worse** —
 `48e74d16` 170/18 -> 193/36. Rematerialized values pressure amdxc's
 allocator more than the live ranges they replaced. Closed; DXILs in
 `Temp\opencode\rgp\wavedump\sink*\`.
+
+### Native f16 RNE (cherry-picked from larpcity/larp PR 2575): measured
+
+Cherry-picked `4d598eeb` as `8a9b5e1` (off by default, `LARP_NATIVE_F16_RNE=1`;
+part of the cache key, so a full retranslate when flipped). Offline deltas:
+`59b1ba49` PS 6,499 -> 2,866 inst (-56%), VGPR 103 -> 64; `659fe9ca`
+PS 9,589 -> 4,243 inst (-56%), VGPR 112 -> 80; `f8425d3c` CS ISA
+364,120 -> 154,428 B (-58%), VGPR 105 -> 80. Live run
+(`play-nativef16-rtcounts.log`, 1,352 windows / 165,780 frames):
+**boat gfxQ 45.5 ms vs 45.0 baseline (neutral overall)**, but
+`f8425d3c` median **1.20 -> 0.57 ms** - the one program whose ISA halved
+did get faster. The session was a long, dense, foliage-heavy route
+(gfxQ median 86.9), so other per-program medians are scene-confounded
+and not comparable to the baseline. No visual complaints reported.
+Exactness argument: after the pre-round to the half grid the fptrunc is
+exact, so it does not depend on the driver's fptrunc rounding mode; the
+f32 adder is RNE everywhere. Kept in the fork as an off-by-default
+switch; banked binary restored.
