@@ -862,7 +862,7 @@ mod tests {
         let (dir, out) = (std::path::PathBuf::from(dir), std::path::PathBuf::from(out));
         std::fs::create_dir_all(&out).unwrap();
         set_host_amd(true);
-        set_host_rdna2(false);
+        set_host_rdna2(std::env::var_os("LARP_DUMP_RDNA2").is_some());
         // LARP_DUMP_WAVE=32 translates as with `wave_lanes = 32` (the RX 9000 workaround).
         let wave = std::env::var("LARP_DUMP_WAVE").ok().and_then(|w| w.trim().parse::<u32>().ok()).unwrap_or(64);
         set_host_max_wave(wave);
