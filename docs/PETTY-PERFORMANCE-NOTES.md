@@ -878,3 +878,20 @@ candidate fields + 73-function reader set (scratch
 `hunt2_readers.json`). Naming fields needs per-field reader tracing
 (the slow way) or the defaults initializer. Parked here pending
 direction; Phase 3 (wave32 bisect) is the bounded alternative.
+
+### Phase 3 wave32 bisect: closed cheaply (2026-12-10)
+
+Dumped wave64 and wave32 translator forms (RDNA2 host flags) for the
+18 highest-weight translator programs from the rtcounts log via
+`dump_translations_for_an_amd_host` (`LARP_DUMP_WAVE`, new
+`LARP_DUMP_RDNA2`): **17 of 18 are byte-identical DXIL**. The
+translator's wave forms only differ where a program uses
+wave-size-sensitive lowering; the compared top programs declare no
+WaveSize either way, so the driver picks wave64 for the same DXIL.
+The single differing program (`57724872`, 0.43 ms/fr) is worse at
+wave32: VGPR 96 both, but LDS 0 -> 512 B (lane exchange via
+groupshared), ISA +268 B. Per-program wave32 through the translator
+is not a lever for the steady top list; the global wave32 disaster
+mechanism lives elsewhere (forms outside this set / runtime paths)
+and is not worth chasing for gains. DXILs in
+`Temp\opencode\rgp\wavedump\`.
