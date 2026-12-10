@@ -700,7 +700,9 @@ const C_REFUSED: usize = 53;
 /// ([`window_opened`]; a total, not a count since the last report).
 static MET_AT_OPEN: AtomicU64 = AtomicU64::new(0);
 const C_PREBUILD_ZERO: usize = C_REFUSED + Refusal::ALL.len();
-static C: [AtomicU64; C_PREBUILD_ZERO + Refusal::ALL.len()] = [const { AtomicU64::new(0) }; C_PREBUILD_ZERO + Refusal::ALL.len()];
+/// Top-level builds the layer made updates (`LARP_TOPS_UPDATE`, [`record_jobs`]).
+const C_TOP_CONVERTED: usize = C_PREBUILD_ZERO + Refusal::ALL.len();
+static C: [AtomicU64; C_TOP_CONVERTED + 1] = [const { AtomicU64::new(0) }; C_TOP_CONVERTED + 1];
 
 /// Per program of the site table (`larp_shader::emit::sites::program`): its structure
 /// views bound to a host top level, to the empty one, its dispatches dropped before the host
@@ -2551,7 +2553,15 @@ fn header(at: u64) -> Result<Header, Refusal> {
     if count > 0 && layout != 0 {
         return Err(Refusal::Layout);
     }
-    Ok(Header { top: kind == 0, flags: flags & 0x3F, count, descs })
+    let top = kind == 0;
+    let mut flags = flags & 0x3F;
+    // Experiment (`LARP_TOPS_UPDATE`): top levels are built updatable so a later build
+    // over a standing one can be made an update in [`record_jobs`]; the prebuild answers
+    // above (and the sizes the title allocates by) already include the flag.
+    if top && tops_update() {
+        flags |= 0x1;
+    }
+    Ok(Header { top, flags, count, descs })
 }
 
 /// A geometry description as the host builds it, from its 56 bytes alone ([`describe`]), and
@@ -2943,6 +2953,13 @@ fn record(list: usize, jobs: Vec<Job>, rehydrate: bool) {
 }
 
 /// [`record`] on the host list `l`; whether a pass of ours ran.
+/// Whether top-level builds over a standing updatable structure are made updates
+/// (`LARP_TOPS_UPDATE`): an experiment, off unless asked.
+fn tops_update() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LARP_TOPS_UPDATE").is_some())
+}
+
 fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool) -> bool {
     let _zone = larp_tracy::zone!("ray tracing: host structure builds recorded");
     let Ok(l4) = l.list.cast::<ID3D12GraphicsCommandList4>() else { return false };
@@ -3129,6 +3146,19 @@ fn record_jobs(ready: &Ready, l: &HostList, mut jobs: Vec<Job>, rehydrate: bool)
             if update && !mapped.as_ref().is_some_and(|s| s.0 == job.top && s.1) {
                 C[C_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed);
                 flags &= !0x20;
+            }
+            // Experiment (`LARP_TOPS_UPDATE`): a top level the title builds over a standing
+            // updatable structure of the same size is refitted in place instead. The size
+            // equality keeps the instance count the standing structure was built with.
+            if !update
+                && job.top
+                && tops_update()
+                && mapped
+                    .as_ref()
+                    .is_some_and(|s| s.0 && s.1 && s.2 == job.info.ResultDataMaxSizeInBytes)
+            {
+                flags |= 0x20;
+                C[C_TOP_CONVERTED].fetch_add(1, Ordering::Relaxed);
             }
             // SAFETY: a live buffer.
             let instance_descs = instances.map_or(0, |t| unsafe { t.1.GetGPUVirtualAddress() });
@@ -4695,7 +4725,8 @@ pub(crate) fn counts(frames: f64) {
         tracing::info!(
             "host ray tracing counts per frame: builds {:.2}, updates {:.2}, top-level \
              builds {:.2}, rehydrates {:.2}, copies {:.2}, updates without a structure \
-             (full builds) {:.2}, compacted copies {:.2}; the title's calls: builds \
+             (full builds) {:.2}, compacted copies {:.2}, top builds made updates {:.2}; \
+             the title's calls: builds \
              {:.2}, rehydrates {:.2}, copies {:.2}",
             per(C_BUILDS),
             per(C_UPDATES),
@@ -4704,6 +4735,7 @@ pub(crate) fn counts(frames: f64) {
             per(C_COPIES),
             per(C_UPDATE_WITHOUT),
             per(C_COMPACTED),
+            per(C_TOP_CONVERTED),
             per(C_CALL_BUILDS),
             per(C_CALL_REHYDRATES),
             per(C_CALL_COPIES),
