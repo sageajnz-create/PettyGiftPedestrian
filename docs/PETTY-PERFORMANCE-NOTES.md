@@ -895,3 +895,16 @@ is not a lever for the steady top list; the global wave32 disaster
 mechanism lives elsewhere (forms outside this set / runtime paths)
 and is not worth chasing for gains. DXILs in
 `Temp\opencode\rgp\wavedump\`.
+
+Defaults hunt (same day): apply's big callers `0x141eb9350` and
+`0x145b56420` are forwarder/clone-with-getter-transform functions
+(the latter clones manager current block field-by-field into a stack
+block via `PTR_FUN_14655xxxx` getters, applies, copies back to
+restart-pending at +0x1d30) — no defaults writes. The byte-copy
+lookalike `FUN_145395d90` is a 9,165-line keycode switch. Manager
+vtable slots are relocation-zeroed in file bytes (needs_update
+referenced only as DATA). The boot-defaults initializer was not
+located in this round; likely a .rdata template memcpy in the boot
+chain (manager singleton from vtable DATA at 0x146194ce0 area).
+Phase 2 deliverables banked: anchors, manager layout, copy function,
+23 candidate fields, 73 readers. Semantics work remains open-ended.
