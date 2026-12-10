@@ -1060,3 +1060,11 @@ Exactness argument: after the pre-round to the half grid the fptrunc is
 exact, so it does not depend on the driver's fptrunc rounding mode; the
 f32 adder is RNE everywhere. Kept in the fork as an off-by-default
 switch; banked binary restored.
+
+Native f16 RNE, scene-matched run 2 (`play-nativef16b.log`, gfxQ median
+49.8 vs 49.5 baseline): `f8425d3c` 1.20 -> 0.55 ms (-54%), `6d7fe774`
+0.90 -> 0.66 (-27%), `36f04a4e` 0.54 -> 0.46 (-15%), `39f0e9` and
+`3592426e` neutral, `191ecaed` 0.48 -> 0.58 (sparse windows). About
+1 ms of per-program gains, frame total unchanged (the usual absorption
+by the tail). Verdict: keep the switch (off by default), not a
+frame-level win.
