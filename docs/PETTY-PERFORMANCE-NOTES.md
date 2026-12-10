@@ -542,3 +542,75 @@ settings should reuse it.
   frame cost is spread across draws, RT structure builds and submission
   gaps. Closed unless the future native port wants its own shading-rate
   surface. Evidence: `play-vrs1-world.log`, `larp-watch-vrs1-world.csv`.
+
+## RGP: the frame's biggest compute is our own shadow-cascade replacement
+
+A hardware-level capture (Radeon GPU Profiler 2.7.1, frame capture with
+counters, native 1080p gameplay) ranked the frame's events by work
+duration. The largest single event was `Dispatch(7560, 1, 1)
+[indirect]` at **5.35 ms**: 1,935,360 threads, group dims `(256, 1, 1)`,
+wave32, VGPR 160 (160 allocated), SGPR 100 (128 allocated), LDS 1024 B,
+no scratch spill, 60,480 wavefronts, 22.5 us average wave.
+
+### It is `191ecaed66eea3b1` = `CS_ShadowRenderTiledCascades_9945271c_Wrapped`
+
+Identified offline, without another game run:
+
+- `dxc -dumpbin` over every cached compute DXIL (8,038 under
+  `cache\shaders`) gives 163 with `NumThreads=(256,1,1)` — the shape the
+  capture's group dims require.
+- RGA (`-s dx12 -c gfx1032 --cs-blob <dxil> --rs-bin rs_max.bin -a`) over
+  those 163 plus all 92 replaced compute DXILs leaves exactly one shader
+  with VGPR 160 and SGPR 100 together: `191ecaed66eea3b1`, one of the
+  installed replacements, source `shaders/replace/191ecaed66eea3b1.
+  compute.hlsl` (a hand reconstruction of the console program, 396 KB).
+- Its installed DXIL declares `NumThreads=(256,1,1)`, matching the
+  capture exactly, and its RGA ISA (95,676 B) matches the 96,824-byte
+  wave32 ELF with vgpr 160 / sgpr 100 that is embedded in the trace.
+
+### Why hash matching failed (don't repeat it)
+
+The profiler's 128-bit "API shader hash" is *not* the DXBC checksum our
+translator writes: our DXILs ship the shader-hash field as zeros (`dxc
+-dumpbin` prints `shader hash: 0000...`), and the hash is not the MD5 of
+the blob either. Its bytes appear nowhere in the `.rgp` nor in
+`cache\pipelines\*`, and the driver's "internal pipeline hash" is not in
+our stores. A trace does embed code objects (4,654 unique ELFs; e.g.
+`39f0e9` ScreenProbes at 605 KB of text) but not this one. The ISA
+listing the profiler shows is truncated (~1,977 lines against ~18,000
+real instructions), so never use its line count as a fingerprint.
+
+### Weight in gameplay
+
+From the banked `LARP_CARD_TIMES` runs, this pass is the frame's largest
+single compute whenever shadows are heavy: 4.53 and 4.67 ms a frame
+(longest stretch 4.9 and 5.7 ms) in the 41-minute Batch A long run, 4.51
+and 4.76 in the retest run, 4.63 and 4.74 in the dstorage run, 4.04 /
+4.61 / 4.69 in the VRS run; in mild views it drops to 0.33-0.6 ms
+(median 0.45 ms over 19 windows). So the captured 5.35 ms is the
+shadow-heavy case, and it is still the top compute when it spikes.
+
+### What it does, and the levers it leaves
+
+One group per 16x16 tile of the title's tile list; per pixel it reads the
+G-buffer and depth, rebuilds the position and a normal, picks a shadow
+cascade, takes three compares against that cascade's shadow map plus a
+march of depth samples, and writes two targets, setting a tile flag bit
+when any pixel hits the mark -1. Three barriers, `wave_flags`
+groupshared.
+
+- **Occupancy is the structural weakness:** 4 of 16 waves per SIMD,
+  limited by the 160 VGPRs (the profiler's own advice: cut 32 VGPRs to
+  run more). Wave64 would be worse — 160 VGPR x 64 lanes is 1 wave/SIMD.
+- Because the shader is our HLSL, lowering its register pressure is a
+  DXIL swap in `bin\shader-replace` (no shader-cache re-key) rather than
+  a translator change.
+- Shadow settings that shrink the tile list or the sample march are the
+  other lever; `shadow_alpha_shadow_quality` is already low.
+- Submission work is closed: in gameplay "between lists" is 2-5 ms a
+  frame and its true-idle part is 0 ms, so the queue is fully fed.
+
+Reusable offline instruments: `dxc -dumpbin <dxil>` for container
+metadata (`NumThreads`, shader hash), and `rga -s bin --co <elf>` to
+**disassemble a compiled code object without the GUI**. Extraction and
+sweep scripts live in `Temp\opencode\rgp\`.
